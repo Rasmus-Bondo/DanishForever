@@ -148,6 +148,12 @@ def is_noise(text):
         return True                                       # player pets / totems, names ending in "Forever", Danish/addon leftovers
     if "|c" not in text and len(plain.split()) <= 4 and all(w[:1].isupper() or w.lower() in ("of", "the", "and", "de", "la", "van", "von", "af", "-", "-") for w in plain.split()):
         return True                                       # short Title Case line: player, guild or pet name (real NPC/quest names are in the tables already)
+    if re.fullmatch(r"[A-Za-z' ]{2,30} \[\d+\]", plain):
+        return True                                       # "Bull [12]": a player name with a level
+    if len(re.findall(r"\b(til|og|af|med|som|der|det|den|ikke|jeg)\b", plain)) >= 2:
+        return True                                       # half-Danish leftovers of an earlier translation
+    if "|c" not in text and len(plain.split()) <= 5 and re.fullmatch(r"[A-Z0-9 !?.,'-]{4,}", plain):
+        return True                                       # ALL CAPS chat
     if "|c" not in text and plain[:1].islower():
         return True                                       # chat and sentence fragments
     return False
@@ -155,7 +161,14 @@ def is_noise(text):
 state_path = "capture_state.json"
 state = json.load(open(state_path, encoding="utf-8")) if os.path.exists(state_path) else {"next": 0, "items": {}}
 known = known_keys()
-seen_in_game = captured()
+RECHECK = "--recheck" in sys.argv          # re-run the filters over every registered line that never got a translation (old rounds, new scope)
+if RECHECK:
+    translated = set()
+    for f in glob.glob("capture_chunks_da/names_*.json"):
+        translated.update(r["i"] for r in json.load(open(f, encoding="utf-8")))
+    seen_in_game = {re.sub(r"\{\d+\}", "1", k) for k, v in state["items"].items() if v["i"] not in translated}
+else:
+    seen_in_game = captured()
 new, skipped = [], {"danish": 0, "known": 0, "meaningless": 0, "old": 0}
 expanded = set()
 for text in set(seen_in_game):
@@ -202,7 +215,10 @@ for text in sorted(expanded):
     is_pat = k > 0
     key = tpl
     if key in state["items"]:
-        skipped["old"] += 1
+        if not RECHECK or state["items"][key]["i"] in translated or any(r["i"] == state["items"][key]["i"] for r in new):
+            skipped["old"] += 1
+            continue
+        new.append({"i": state["items"][key]["i"], "en": tpl})          # recheck: keep the number it already has
         continue
     i = state["next"]
     state["next"] += 1

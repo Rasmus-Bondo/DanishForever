@@ -6,6 +6,9 @@ import os; os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..
 import glob, re, sys, collections
 
 APPLY = "--apply" in sys.argv
+if APPLY and "--force" not in sys.argv:
+    # The one-time sweep is done. Re-running it learns new suffixes from later captures and rewrote ordinary Danish ("onde" -> "hele", "Ondskabsgren" -> "Helskabsgren") on 2026-11-28.
+    sys.exit("fel_to_hel.py --apply is finished and no longer safe to repeat; fix new captures by hand (use --force only after checking the printed samples)")
 FILES = glob.glob("addon/*.lua") + ["Data_Items.lua", "Data_Quests.lua"]
 ENTRY = re.compile(r'\["((?:[^"\\]|\\.)*)"\](\s*=\s*)"((?:[^"\\]|\\.)*)"')
 # English key words that mean demonic fel (Felstone Field, Felix, Feline, fellow, felt ... are not)
