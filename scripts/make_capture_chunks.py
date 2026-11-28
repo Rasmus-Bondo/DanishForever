@@ -38,12 +38,8 @@ def known_keys():
             keys.add(unlua(m.group(1)))
     return keys
 
-OTHER_ADDONS = re.compile(
-    r"Hpratcopy|Interface[\\/]|Questie|Farmer|RareScanner|GearQuest|ThreatClassic|OpenMap|LayerSwap|Shortest Path|Dungeon ?Journal|"
-    r"Forever Guide|GTFO|Scrap|^Threat:|DoTs:|drop rates|DROP RATES|gather rates|\bkills?\b|\bgathers\b|Kill streak|Loot: |Farm: |"
-    r"PER KILL|Worth per|Per hour|THIS SESSION|This session|YOUR TOP|Since your last|Best (loot|drops)|Layer C|Detecting|"
-    r"Trainers: my|Map pins|Map size|Map frame|Minimap |Icon size|Drop a pin|Draw on the map|Crosshair|Cursor:|Player: %|"
-    r"Top CPU|Greens: |Bags & Inventory|GATHERING|^\[\{?\d*\}?\]|has been added to your|\{1\}% Threat|^\|c[0-9a-fA-F]{8}\[", re.I)
+# Since 2026-11-28 other addons' text is translated too; only technical junk is dropped (Prat copy frames, icon paths, bracketed colour-link lines)
+OTHER_ADDONS = re.compile(r"Hpratcopy|Interface[\\/]|^\|c[0-9a-fA-F]{8}\[", re.I)
 LOWER_CHAT = re.compile(r"^[a-z ,.!'-]+$")
 
 WORD = re.compile(r"[A-Za-zÆØÅæøåéüÉ]{3,}")
@@ -86,12 +82,92 @@ def is_player_name(text):
         return True                                     # one capitalised word we have never seen in any table: a character name
     return False
 
+COLORCODE = re.compile(r"\|c[0-9a-fA-F]{8}|\|r")
+DROP_FAMILIES = re.compile(
+    r"^(DoTs: |Loot: |Best (loot|drop)|Greens: |Per hour|Since your last|Lucky! |Kills: \d|Honor Kills|Cursor: |Player: |Crosshair|YOUR TOP|THIS SESSION|Top CPU|Worth per|"
+    r"Detecting|Layer C|\d+ ?(kill|kills|gathers)\b|\[APR\]|\[\d+\. )|"
+    r" is on your board now|moved up: |is your best farm now|\| \d+ kills$|has been added to your appearance|\|Hitem:|\|Htransmog|"
+    r"^(LF |WTS |WTB |WTT |LFW|Enchanter |Enchanting (LFW|Service))|\bLFW\b|\bLF ?ENCH|^Resterende|^Hvad|^Hva\b|^Tal med|dage ago|min ago$|Creature #")
+TRACKER = re.compile(r"^\s*(?:-\s+)?(?:\|c[0-9a-fA-F]{8})?\d+/\d+ (.+)$", re.S)
+PARTY = re.compile(r" \(\|c[0-9a-fA-F]{8}.*?\|r\|c[0-9a-fA-F]{8}\)\|r$")
+DROPTAIL = re.compile(r"\s*\|c[0-9a-fA-F]{8}\[[\d.]+%\]\|r$")
+
+TRUSTED = set()          # inner texts taken from quest tracker / quest title / Farm lines: real game text, not player names
+
+def explode(text):
+    """Other addons' lines with a changing part (Core.lua translates the wrapper): returns the inner texts to translate instead,
+    [] to drop the line, or None when the line is ordinary text"""
+    if text.startswith("Threat: "):
+        return [text[8:]]
+    m = TRACKER.match(text)
+    if m:
+        body = DROPTAIL.sub("", m.group(1)); body = PARTY.sub("", body); body = re.sub(r"\|r$", "", body)
+        body = re.sub(r" slain$", "", body).strip()
+        if body:
+            TRUSTED.add(body)
+        return [body] if body else []
+    m = re.match(r"^(?:\[\d[\d+A-Za-z]*\]\s+)+(.+)$", text, re.S)
+    if m:
+        TRUSTED.add(m.group(1).strip())
+        return [m.group(1).strip()]
+    m = re.match(r"^\d+\. (.+)$", text, re.S)                  # numbered quest list "12. Title"
+    if m and not re.search(r"[.!?]$", m.group(1)) and len(m.group(1)) < 80:
+        TRUSTED.add(m.group(1).strip())
+        return [m.group(1).strip()]
+    m = re.match(r"^(?:\|cffc8a44dFarm: \|r\|cffe6e8ec|Farm At: \|cffffffff)(.+)\|r$", text, re.S)
+    if m:
+        out = []
+        for part in m.group(1).split(", "):
+            part = re.sub(r" \(.*?\)$", "", part).strip()
+            if part and part != "you are here" and not part.startswith("~") and not part.endswith("zones away"):
+                out.append(part); TRUSTED.add(part)
+        return out
+    if DROP_FAMILIES.search(text):
+        return []
+    plain = COLORCODE.sub("", text)
+    if ", " in plain and len(plain) < 200 and not re.search(r"[.!?\n]", plain):      # "Name, Zone (12, 34)", reagent lists, player lists
+        head = re.sub(r" \(.*\)$", "", plain)
+        parts = head.split(", ")
+        if len(parts) >= 2 and all(re.match(r"[A-Z]", p) and len(p.split()) <= 6 for p in parts):
+            return [re.sub(r" \(.*?\)$", "", p).strip() for p in parts]
+        if re.search(r", and \d+ more$", plain):
+            return []
+    return None
+
+def is_noise(text):
+    """what is left after explode(): player names, trade/chat spam, text that is not English"""
+    plain = COLORCODE.sub("", text).strip()
+    if re.search(r"[Ѐ-ӿ぀-ヿ一-鿿]", plain):
+        return True                                       # Cyrillic / CJK player names and chat
+    words = re.findall(r"[A-Za-z']+", plain)
+    if 1 <= len(words) <= 3 and all(w[0].isupper() for w in words) and not any(w.lower() in EN_WORDS for w in words):
+        return True                                       # two or three capitalised words never seen in any table: a player name
+    if len(words) >= 1 and len(plain.split()) <= 3 and re.fullmatch(r"[A-Za-z' ]+", plain) and plain[0].islower():
+        return True                                       # lower-case chat
+    if re.search(r"('s Pet|'s Totem|Forever)$", plain) or re.match(r"^(Lig af|Layer [A-Z]$)", plain):
+        return True                                       # player pets / totems, names ending in "Forever", Danish/addon leftovers
+    if "|c" not in text and len(plain.split()) <= 4 and all(w[:1].isupper() or w.lower() in ("of", "the", "and", "de", "la", "van", "von", "af", "-", "-") for w in plain.split()):
+        return True                                       # short Title Case line: player, guild or pet name (real NPC/quest names are in the tables already)
+    if "|c" not in text and plain[:1].islower():
+        return True                                       # chat and sentence fragments
+    return False
+
 state_path = "capture_state.json"
 state = json.load(open(state_path, encoding="utf-8")) if os.path.exists(state_path) else {"next": 0, "items": {}}
 known = known_keys()
 seen_in_game = captured()
 new, skipped = [], {"danish": 0, "known": 0, "meaningless": 0, "old": 0}
-for text in sorted(set(seen_in_game)):
+expanded = set()
+for text in set(seen_in_game):
+    ex = explode(text)
+    if ex is None:
+        expanded.add(text)
+    else:
+        expanded.update(ex)
+for text in sorted(expanded):
+    if text not in TRUSTED and is_noise(text):
+        skipped["meaningless"] += 1
+        continue
     if re.search(r"[æøåÆØÅ]", text) or text.startswith(("DanishUI", "DanishForever", "Danish Forever")) or looks_danish(text):
         skipped["danish"] += 1
         continue
@@ -134,7 +210,7 @@ for text in sorted(set(seen_in_game)):
     new.append({"i": i, "en": tpl})
 
 os.makedirs("capture_chunks_en", exist_ok=True)
-existing = len(glob.glob("capture_chunks_en/names_*.json"))
+existing = 1 + max([int(re.search(r"names_(\d+)", p).group(1)) for p in glob.glob("capture_chunks_en/names_*.json") + glob.glob("capture_chunks_da/names_*.json")] or [-1])   # never overwrite an existing chunk
 for n, start in enumerate(range(0, len(new), PER_CHUNK)):
     with open(f"capture_chunks_en/names_{existing + n:04d}.json", "w", encoding="utf-8") as f:
         json.dump(new[start:start + PER_CHUNK], f, ensure_ascii=False, indent=1)

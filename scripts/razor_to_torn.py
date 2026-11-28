@@ -30,7 +30,7 @@ for p in FILES:
                 suffixes[w] += 1
 SUF = sorted([s for s in suffixes if s not in ("ens",)], key=len, reverse=True)
 print("learned suffixes:", SUF)
-PROSE = re.compile(r"(?<![A-Za-zæøå])([Bb])arber(?=(?:" + "|".join(map(re.escape, SUF)) + r"))")
+PROSE = re.compile(r"(?<![A-Za-zæøå])([Bb])arber(?=(?:" + "|".join(map(re.escape, SUF)) + r"))") if SUF else re.compile(r"(?!)")   # an empty suffix list would match every "Barber" (barbershop!)
 
 def conv_prose(v):
     v = v.replace("Rasorhegn", "Tornehegn").replace("rasorhegn", "tornehegn")

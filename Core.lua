@@ -223,6 +223,42 @@ local function trRaw(text)
     if v then return v end
     v = ns.Exact and ns.Exact[text]                          -- fixed tooltip words
     if v then return v end
+    do                                                       -- other addons' lines with a changing part: "Threat: <mob>", tracker objectives with party members / drop rates, "Farm: ..."
+        if text:sub(1, 8) == "Threat: " and #text > 8 then
+            return "Trussel: " .. tr(text:sub(9))
+        end
+        local lead, body = text:match("^(%s*|c%x%x%x%x%x%x%x%x)(%d+/%d+ .+)$")
+        if lead then
+            local tail, party = "", ""
+            local b, t = body:match("^(.-)(%s*|c%x%x%x%x%x%x%x%x%[[%d%.]+%%%]|r)$")          -- "  [45%]" drop chance
+            if b then body, tail = b, t end
+            local b2, p2 = body:match("^(.-)( %(|c%x%x%x%x%x%x%x%x.-|r|c%x%x%x%x%x%x%x%x%)|r)$")   -- " (PartyMember)"
+            if b2 then body, party = b2, p2 end
+            if party == "" and body:sub(-2) == "|r" then body = body:sub(1, -3); tail = "|r" .. tail end
+            local cnt, name = body:match("^(%d+/%d+) (.+)$")
+            if cnt then
+                local slain = name:match("^(.+) slain$")
+                local out = slain and (tr(slain) .. " dræbt") or tr(name)
+                if out ~= name then return lead .. cnt .. " " .. out .. party .. tail end
+            end
+        end
+        if text:find("Farm", 1, true) then
+            local fpre, fbody, fpost = text:match("^(|cffc8a44dFarm: |r|cffe6e8ec)(.+)(|r)$")
+            if not fpre then fpre, fbody, fpost = text:match("^(Farm At: |cffffffff)(.+)(|r)$") end
+            if fpre then
+                local out = {}
+                for part in (fbody .. ", "):gmatch("(.-), ") do
+                    if part == "you are here" then out[#out + 1] = "du er her"
+                    else
+                        local nm, sfx = part:match("^(.-)( %(.-%))$")
+                        if nm then out[#out + 1] = tr(nm) .. sfx else out[#out + 1] = tr(part) end
+                    end
+                end
+                local pre2 = fpre:gsub("^Farm At: ", "Farm ved: "):gsub("^|cffc8a44dFarm: ", "|cffc8a44dFarm: ")
+                return pre2 .. table.concat(out, ", ") .. fpost
+            end
+        end
+    end
     do                                                       -- tracker/list lines start with a dash or a small icon: "- Rockjaw Trogg slain: 3/6", "|T...|t Name slain: 6/6"
         local pre, rest = text:match("^(%s*%-%s+)(.+)$")
         if not pre then pre, rest = text:match("^(|T[^|]*|t%s*)(.+)$") end
@@ -358,8 +394,10 @@ local function trRaw(text)
         do                                                   -- tracker with quest levels: "[14] Supplies for the Crossroads", "[60+] Title", "[14D] Title"
             local lvl, qn = text:match("^(%[%d[%d%+%a]*%]%s+)(.+)$")
             if lvl then
-                local qv = ns.QuestNames[qn]
-                if qv then return lvl .. qv end
+                local lvl2, qn2 = qn:match("^(%[%d[%d%+%a]*%]%s+)(.+)$")          -- "[60] [58] Title" (level and suggested level)
+                if lvl2 then lvl = lvl .. lvl2; qn = qn2 end
+                local qv = ns.QuestNames[qn] or tr(qn)
+                if qv ~= qn then return lvl .. qv end
             end
         end
     end
@@ -411,6 +449,20 @@ local function trRaw(text)
             v = ns.Exact[(text:gsub(pname:gsub("%p", "%%%0"), "<Name>"))]
             if v then return fill(v) end
         end
+    end
+    if #text < 200 and text:find(", ", 1, true) and not text:find("[%.!?|\n]") then      -- lists of names: "Alaana Stormwalker, Skywatcher Plateau, Mulgore (12, 34)", "Mithril Bar (4), Truesilver Bar (2), Thick Leather"
+        local head, paren = text:match("^(.-)( %b())$")
+        if not head then head, paren = text, "" end
+        local parts, ok, changed = {}, true, false
+        for part in (head .. ", "):gmatch("(.-), ") do
+            if not part:find("^%u") or select(2, part:gsub("%S+", "")) > 6 then ok = false; break end
+            local nm, sfx = part:match("^(.-)( %b())$")
+            if not nm then nm, sfx = part, "" end
+            local r = tr(nm)
+            if r ~= nm then changed = true end
+            parts[#parts + 1] = r .. sfx
+        end
+        if ok and changed then return table.concat(parts, ", ") .. paren end
     end
     -- Button tooltips add the keybinding: "Character Info |cffffd200(C)|r" or "Spellbook (P)". Translate the name only.
     local base, suffix = text:match("^(.-)(%s*|c%x%x%x%x%x%x%x%x%([^|]*%)|r)$")
