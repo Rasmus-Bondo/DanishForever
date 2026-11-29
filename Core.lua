@@ -877,6 +877,56 @@ local SYSTEM_EVENTS = { CHAT_MSG_SYSTEM = true, CHAT_MSG_COMBAT_FACTION_CHANGE =
                         CHAT_MSG_MONSTER_SAY = true, CHAT_MSG_MONSTER_YELL = true, CHAT_MSG_MONSTER_WHISPER = true,
                         CHAT_MSG_MONSTER_EMOTE = true, CHAT_MSG_MONSTER_PARTY = true, CHAT_MSG_RAID_BOSS_EMOTE = true,
                         CHAT_MSG_RAID_BOSS_WHISPER = true }
+-- System lines built from a format string ("%s has come online.") are not fixed words, so the exact tables miss them. Read the
+-- English format from the client (_G is not replaced unless /df globals on), turn it into a Lua pattern, and fill the Danish
+-- format from ns.GlobalStrings with what it captured. Built once, on the first system line the other tables could not translate.
+local fmtBuckets
+local function buildFormats()
+    fmtBuckets = {}
+    for tag, da in pairs(ns.GlobalStrings or {}) do
+        local en = _G[tag]
+        if type(en) == "string" and type(da) == "string" and en ~= da and #en <= 220
+           and en:find("%%%d*%$?[sd]") and not en:find("%%%%") and (tag:find("^ERR_") or tag:find("_S$") or tag:find("_SS$") or tag:find("^MSG_") or tag:find("^AUCTION_") or tag:find("^CHAT_")) then
+            local pat, argNo, pos, n = { "^" }, {}, 1, 0
+            while true do
+                local s, e, idx = en:find("%%(%d*)%$?[sd]", pos)
+                if not s then break end
+                pat[#pat + 1] = en:sub(pos, s - 1):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+                pat[#pat + 1] = en:sub(s, e):find("d$") and "(%d+)" or "(.-)"
+                n = n + 1
+                argNo[n] = (idx ~= "" and tonumber(idx)) or n
+                pos = e + 1
+            end
+            pat[#pat + 1] = en:sub(pos):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+            pat[#pat + 1] = "$"
+            local lead = en:match("^([^%%]*)") or ""
+            local key = (#lead >= 6) and lead:sub(1, 6) or ""
+            fmtBuckets[key] = fmtBuckets[key] or {}
+            table.insert(fmtBuckets[key], { table.concat(pat), argNo, da, #lead })
+        end
+    end
+end
+local function translateFormat(m)
+    if not fmtBuckets then buildFormats() end
+    for _, key in ipairs({ m:sub(1, 6), "" }) do
+        for _, f in ipairs(fmtBuckets[key] or {}) do
+            local caps = { m:match(f[1]) }
+            if #caps > 0 then
+                local byArg = {}
+                for i, a in ipairs(f[2]) do byArg[a] = caps[i] end
+                local seq = 0
+                local out = f[3]:gsub("%%(%d*)%$?[sd]", function(idx)
+                    seq = seq + 1
+                    return byArg[(idx ~= "" and tonumber(idx)) or seq] or ""
+                end)
+                return out
+            end
+        end
+        if key == "" then break end
+    end
+    return nil
+end
+
 local function translateSystem(m)
     if m:find("^Congratulations, you have reached ") then
         m = m:gsub("^Congratulations, you have reached ", "Tillykke, du har nået ", 1)
@@ -894,6 +944,8 @@ local function translateSystem(m)
     if n then return "Du har fået " .. n .. " talentpoint." end
     local r = tr(m)
     if r ~= m then return r end
+    local ok, f = pcall(translateFormat, m)
+    if ok and f then return f end
     return m
 end
 

@@ -3,6 +3,7 @@ local _, ns = ...
 -- Small hand-made lookup sets: resources, creature families, forms, dispel types, mechanics, totem categories,
 -- quest and achievement categories, classes, races, PvP ranks and honor titles. Entries already in ns.Exact are kept.
 local t = {
+    ["Hear me! I bring news from beyond our borders!"] = "Hør mig! Jeg bringer nyt fra hinsides vore grænser!",
     -- bottom bar (micro button) tooltips; the keybinding "(C)" is split off by tr() in Core.lua
     ["Character Info"] = "Karakterinfo", ["Spellbook & Abilities"] = "Besværgelsesbog & Evner", ["Talents"] = "Begavelser",
     ["Quest Log"] = "Quest-logbog", ["Social"] = "Socialt", ["World Map"] = "Verdenskort", ["Main Menu"] = "Spilmenu",
@@ -76,7 +77,7 @@ local t = {
 
     -- achievement categories
     ["Achievements"] = "Bedrifter", ["Summary"] = "Oversigt", ["General"] = "Generelt", ["Quests"] = "Opgaver",
-    ["Exploration"] = "Udforskning", ["Player vs. Player"] = "Spiller mod Spiller", ["Dungeons & Raids"] = "Fangekældre & Togter",
+    ["Exploration"] = "Udforskning", ["Player vs. Player"] = "PvP", ["Dungeons & Raids"] = "Fangekældre & Togter",
     ["Reputation"] = "Omdømme", ["World Events"] = "Verdensbegivenheder", ["Feats of Strength"] = "Styrkeprøver",
     ["Legacy"] = "Arv", ["Eastern Kingdoms"] = "Østlige Kongeriger", ["Kalimdor"] = "Kalimdor", ["Outland"] = "Outland",
     ["Northrend"] = "Nordland", ["Pandaria"] = "Pandaria", ["Draenor"] = "Draenor", ["Broken Isles"] = "De Knuste Øer",
