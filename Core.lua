@@ -84,8 +84,8 @@ SlashCmdList.DANISHFOREVER = function(msg)
     if cap then
         ns.capture = (cap ~= "off")                                 -- "/df capture" alone also turns it on
         DanishForeverDB = DanishForeverDB or {}
-        DanishForeverDB.captureOff = (not ns.capture) or nil        -- remembered: capture is ON by default, only "/df capture off" switches it off for good
-        print("DanishForever: capture is " .. (ns.capture and "ON: UI texts that stay English are saved. Show them with /df missed" or "OFF (stays off until /df capture on)"))
+        DanishForeverDB.captureOn = ns.capture or nil               -- remembered: capture is OFF by default, "/df capture on" keeps it on across logins
+        print("DanishForever: capture is " .. (ns.capture and "ON (stays on): UI texts that stay English are saved. Show them with /df missed" or "OFF"))
         return
     end
     local mis = (msg or ""):match("^missed%s*(%a*)$")
@@ -505,11 +505,11 @@ tr = function(text)
     return r
 end
 
-ns.capture = true                                            -- capture is on by default (saved in DanishForeverDB.missed); "/df capture off" turns it off for good
+ns.capture = false                                           -- capture is OFF by default; "/df capture on" turns it on for good (saved in DanishForeverDB.captureOn)
 local captureInit = CreateFrame("Frame")
 captureInit:RegisterEvent("PLAYER_LOGIN")
 captureInit:SetScript("OnEvent", function()
-    if DanishForeverDB and DanishForeverDB.captureOff then ns.capture = false end
+    if DanishForeverDB and DanishForeverDB.captureOn then ns.capture = true end
 end)
 
 local cacheReset = CreateFrame("Frame")                      -- player name, class and data can change while loading in
