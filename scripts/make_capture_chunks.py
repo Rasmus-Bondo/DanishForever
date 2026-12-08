@@ -154,6 +154,14 @@ def is_noise(text):
         return True                                       # half-Danish leftovers of an earlier translation
     if "|c" not in text and len(plain.split()) <= 5 and re.fullmatch(r"[A-Z0-9 !?.,'-]{4,}", plain):
         return True                                       # ALL CAPS chat
+    if "|c" not in text and len(plain.split()) >= 3 and not re.search(r"[a-z]", plain) and not re.search(r"[·{(:]| - ", plain):
+        return True                                       # long ALL CAPS chat (addon labels with a dot, placeholder or colon are kept)
+    if re.search(r"\b(des|les|et|est|pour|avec|und|nicht|ist|que|para|wir|ich)\b", plain, re.I) and not re.search(r"\b(the|of|you|your|to|and|a|is)\b", plain, re.I):
+        return True                                       # French / German / Spanish chat and names
+    if re.match(r"^\s*(WTS|WTB|WTT|LFM|LFG|LF\d?M?|Wts|Wtb|Lfm|Lfg)\b", plain) or (len(plain.split()) <= 8 and re.match(r"^(Any|Anyone|Anybody)\b", plain)):
+        return True                                       # trade and group-search chat
+    if re.fullmatch(r"[-\s]+[A-Z][a-z']+(?: [A-Z][a-z']+)?", plain):
+        return True                                       # "- Demetria": a name behind a dash
     if "|c" not in text and plain[:1].islower():
         return True                                       # chat and sentence fragments
     return False
